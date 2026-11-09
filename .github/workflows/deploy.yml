@@ -1,0 +1,128 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: frontend-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Test, typecheck and build
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm run lint
+          pnpm test
+          pnpm run typecheck
+          pnpm run build
+
+  changes:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: filter
+        env:
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "${BEFORE}" ] || [ "${BEFORE}" = "0000000000000000000000000000000000000000" ]; then
+            files=$(git ls-files)
+          else
+            files=$(git diff --name-only "${BEFORE}" "${SHA}")
+          fi
+          python3 - "$files" <<'PY'
+          import os, sys
+          files = sys.argv[1].splitlines()
+          real = [path for path in files if os.path.basename(path).lower() != "readme.md"]
+          value = "true" if real else "false"
+          print(f"frontend={value}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              handle.write(f"frontend={value}\n")
+          PY
+
+  frontend:
+    needs: changes
+    if: github.event_name != 'pull_request' && needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Test and typecheck before deploy
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm run lint
+          pnpm test
+          pnpm run typecheck
+      - name: Deploy the bucket and build with stack URLs
+        run: |
+          set -euo pipefail
+          export_value() {
+            aws cloudformation list-exports --query "Exports[?Name=='$1'].Value" --output text
+          }
+          aws cloudformation deploy \
+            --template-file infra/frontend.yaml \
+            --stack-name kitchen-frontend \
+            --capabilities CAPABILITY_IAM
+          kitchen=$(export_value KitchenHttpUrl)
+          pantry=$(export_value PantryHttpUrl)
+          socket=$(export_value WebSocketUrl)
+          assistant=$(export_value AssistantFunctionUrl)
+          bucket=$(export_value FrontendBucketName)
+          distribution=$(export_value FrontendDistributionId)
+          for value in "$kitchen" "$pantry" "$socket" "$assistant" "$bucket" "$distribution"; do
+            if [ -z "$value" ] || [ "$value" = "None" ]; then
+              echo "Faltan exports de cocina, bodega, el WebSocket o el frontend. No se construye con URLs vacías."
+              exit 1
+            fi
+          done
+          VITE_KITCHEN_URL="$kitchen" VITE_PANTRY_URL="$pantry" VITE_WS_URL="$socket" VITE_ASSISTANT_URL="$assistant" pnpm run build
+          aws s3 sync dist "s3://${bucket}" --delete \
+            --exclude "assets/*" \
+            --cache-control "no-cache"
+          aws s3 sync dist/assets "s3://${bucket}/assets" \
+            --cache-control "public,max-age=31536000,immutable"
+          aws cloudfront create-invalidation --distribution-id "$distribution" --paths "/*"

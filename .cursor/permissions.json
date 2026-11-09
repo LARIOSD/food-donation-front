@@ -1,0 +1,8 @@
+{
+  "autoRun": {
+    "block_instructions": [
+      "Ask for approval before git push --force, git reset --hard, and before git commit or git push when the user did not ask for that action in the message.",
+      "Ask for approval before writing secrets into .env, .env.local, or .env.production, and before npm publish or a production deploy."
+    ]
+  }
+}

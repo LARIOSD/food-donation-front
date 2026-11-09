@@ -1,0 +1,15 @@
+---
+description: Frontend React + TypeScript. Function components, typed props, and UI states for Vite.
+globs: "**/*.tsx"
+alwaysApply: false
+---
+
+# Componentes React
+
+- Componentes de función. Un componente por archivo.
+- Props en un tipo con nombre. Sin `any`.
+- El componente de presentación recibe datos por props y no llama a la red.
+- Muestra carga, vacío y error antes del contenido.
+- HTML semántico. Cada input tiene label.
+- No importes handlers, services, DAO ni SQL.
+- No añadas una librería de datos, de estilos o de validación si el archivo no la usa y el pedido no la pide.

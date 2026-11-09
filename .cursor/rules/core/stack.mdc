@@ -1,0 +1,19 @@
+---
+description: Stack y prioridad de instrucciones de este frontend.
+alwaysApply: true
+---
+
+# Stack
+
+Vite, React, React Router y MUI. No apliques reglas de backend Node, Joi, DynamoDB, SQS ni arquitectura hexagonal.
+
+## Prioridad
+
+1. Seguridad y datos (`permissions.json`).
+2. Rules de este paquete.
+3. Convenciones de UI de este frontend.
+4. Contratos de datos que la pantalla ya consume.
+5. Tecnología del `package.json`.
+6. TypeScript.
+7. Simplicidad y cambio quirúrgico.
+8. Performance.

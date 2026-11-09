@@ -1,0 +1,11 @@
+---
+description: Frontend React + TypeScript. Vite SPA routes, pages, and hooks with React Router. Use when editing routes, pages, hooks, or Vite config.
+alwaysApply: false
+---
+
+# App React
+
+- Las rutas viven en un módulo de rutas con React Router.
+- La página compone componentes. El fetch vive fuera del componente de presentación.
+- Cada página cubre carga, vacío y error.
+- No fijes librería de datos, de estilos ni de validación salvo que el archivo ya la use o el pedido lo pida.

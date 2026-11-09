@@ -1,0 +1,11 @@
+services:
+  frontend:
+    build:
+      context: .
+      args:
+        VITE_KITCHEN_URL: http://localhost:3002
+        VITE_PANTRY_URL: http://localhost:3001
+        VITE_ASSISTANT_URL: http://localhost:3002
+        VITE_WS_URL: ""
+    ports:
+      - "8080:80"
